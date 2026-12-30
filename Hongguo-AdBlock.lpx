@@ -1,0 +1,97 @@
+# ================================================================
+# Hongguo-AdBlock.lpx —— 红果短剧 · 去广告（Loon 插件）
+# 来源：chasezhang1999/loon-plugins（plugins/hongguo-adblock.lpx，上游日期 2026-12-01）
+# 镜像：lxzj19910329-prog/loon-plugins（2026-12-30 收录，内容与上游一致，保留原作者署名）
+# ================================================================
+
+#!name = 红果短剧 · 去广告
+#!desc = 拦红果/番茄系广告 SDK 与广告素材域（穿山甲 / GroMore / 广告签名），不碰正片 CDN
+#!author = chasezhang1999
+#!homepage = https://github.com/chasezhang1999/loon-plugins
+#!icon = https://cdn.jsdelivr.net/gh/lxzj19910329-prog/loon-plugins@main/Hongguo.png
+#!date = 2026-12-01
+#!system = iOS,iPadOS
+#!loon_version = 3.5.0(975)
+#!tag = 去广告
+
+# ------------------------------------------------------------------
+# 设计原则
+# 1. 只写精确域名 / 明确子域，绝不写父域和 DOMAIN-KEYWORD,ad 这类宽匹配。
+# 红果实测抓过 558 个域名，其中 461 个是正片 CDN —— 一刀切必白屏。
+# 2. 拦住的是「广告请求」本身：广告 SDK 拿不到填充，会快速跳过，不会卡界面。
+# 3. 已知代价：激励视频（看广告领金币）会提示「广告加载失败」，这是必然的。
+# ------------------------------------------------------------------
+
+[Rule]
+
+# ① 穿山甲 / GroMore 广告 SDK
+# 开屏、插屏、激励视频都走这里，是最值得拦的一组
+DOMAIN-SUFFIX,pangolin-sdk-toutiao.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao1.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com,REJECT
+DOMAIN-SUFFIX,pglstatp-toutiao.com,REJECT
+DOMAIN-SUFFIX,pangle.io,REJECT
+DOMAIN-SUFFIX,ad.pangle.cn,REJECT
+DOMAIN-SUFFIX,ad.pangolin.cn,REJECT
+
+# ② 字节广告接口
+# 实测最频繁的几个；-hl / -lf / -lq 是不同机房，别只写一个
+# 日志里若出现 ads6-normal-* / ads9-normal-* 之类，照抄一行改数字即可
+DOMAIN-SUFFIX,ads3-normal-hl.zijieapi.com,REJECT
+DOMAIN-SUFFIX,ads3-normal-lf.zijieapi.com,REJECT
+DOMAIN-SUFFIX,ads3-normal-lq.zijieapi.com,REJECT
+DOMAIN-SUFFIX,ads5-normal-hl.zijieapi.com,REJECT
+DOMAIN-SUFFIX,ads5-normal-lf.zijieapi.com,REJECT
+DOMAIN-SUFFIX,ads5-normal-lq.zijieapi.com,REJECT
+
+# ③ 广告素材签名 / 投放位
+# 用 KEYWORD 是为了覆盖 p1 ~ p9 任意编号，关键字里带了 .byteimg.com，不会误伤
+DOMAIN-KEYWORD,ad-sign.byteimg.com,REJECT
+DOMAIN-KEYWORD,mgsdk-sign.byteimg.com,REJECT
+DOMAIN-KEYWORD,luckycatopen,REJECT
+
+# ④ 随机子域集群：子域每次请求都换，只能按父域拦
+# ⚠️ 这一组是唯一按父域拦的。若哪天发现某功能异常，第一件事就是注释掉对应行
+DOMAIN-SUFFIX,comfylink.com,REJECT
+DOMAIN-SUFFIX,ndcpp.com,REJECT
+DOMAIN-SUFFIX,ydycdn.com,REJECT
+DOMAIN-SUFFIX,ydycdn.cn,REJECT
+DOMAIN-SUFFIX,wmzfylgdsz.com,REJECT
+DOMAIN-SUFFIX,qrstuvwxyzab.com,REJECT
+DOMAIN-SUFFIX,wuchuyun.com,REJECT
+DOMAIN-SUFFIX,xinqiucc.com,REJECT
+
+# ④b 字节 HTTPDNS：防止红果跳过 Loon DNS 直接拿真实 IP 连广告（需配合主配置禁 QUIC 与接管 IPv6）
+# 若抖音 / 红果在弱网下偶发加载变慢，先注释这一条排查
+DOMAIN,dig.bdurl.net,REJECT
+
+# ==================================================================
+# 以下默认关闭，需要时取消注释。每组都是「可选项」，不是必需品。
+# ==================================================================
+
+# ⑤ 埋点与统计（减少广告定向；副作用是可能影响登录风控和统计，先别开）
+# -hl / -lf 是两套机房，必须都写，实测只写 -hl 会全部漏掉
+# DOMAIN-SUFFIX,log5-applog-hl.fqnovel.com,REJECT
+# DOMAIN-SUFFIX,log5-applog-lf.fqnovel.com,REJECT
+# DOMAIN-SUFFIX,log3-applog-hl.fqnovel.com,REJECT
+# DOMAIN-SUFFIX,log3-applog-lf.fqnovel.com,REJECT
+# DOMAIN-SUFFIX,mon11-misc-hl.fqnovel.com,REJECT
+# DOMAIN-SUFFIX,mon11-misc-lf.fqnovel.com,REJECT
+# DOMAIN-SUFFIX,mon3-misc-lf.fqnovel.com,REJECT
+# DOMAIN,mon.zijieapi.com,REJECT
+# DOMAIN,timon.zijieapi.com,REJECT
+# DOMAIN,thanos.zijieapi.com,REJECT
+
+# ⑥ 番茄小说同源广告位（红果是否复用未确认，开了先测正片能不能播）
+# DOMAIN-SUFFIX,v11-reading-ad.qznovelvod.com,REJECT
+# DOMAIN-SUFFIX,v13-reading-ad.qznovelvod.com,REJECT
+# DOMAIN-SUFFIX,v26-reading-ad.qznovelvod.com,REJECT
+# DOMAIN-SUFFIX,v5-reading-ad.qznovelvod.com,REJECT
+# DOMAIN-SUFFIX,v6-reading-ad.qznovelvod.com,REJECT
+# DOMAIN-SUFFIX,v9-reading-ad.qznovelvod.com,REJECT
+
+# ⑦ 兜底（网上插件里常见，但风险最高，默认全关）
+# 这三条一旦开了，首页白屏 / 一直转圈的概率不低
+# DOMAIN-SUFFIX,hongguoapp.com,REJECT
+# DOMAIN-SUFFIX,hongguosdk.com,REJECT
+# DOMAIN-KEYWORD,be-pack,REJECT
