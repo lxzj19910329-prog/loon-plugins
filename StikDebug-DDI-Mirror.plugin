@@ -1,0 +1,11 @@
+#!name=StikDebug DDI 镜像重写
+#!desc=把 StikDebug 下载 DDI 的 GitHub raw 地址重写到 jsDelivr 镜像，绕开 raw.githubusercontent.com 的 503。下载完 DDI 后可关闭本插件。
+#!icon=https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/GitHub.png
+#!author=Marlowe
+#!homepage=https://github.com/StikDebug/StikDebug
+
+[Rewrite]
+^https://raw\.githubusercontent\.com/doronz88/DeveloperDiskImage/(?:refs/heads/)?main/(.*)$ https://cdn.jsdelivr.net/gh/doronz88/DeveloperDiskImage@main/$1 302
+
+[MITM]
+hostname = raw.githubusercontent.com

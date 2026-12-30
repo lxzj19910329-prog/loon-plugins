@@ -1,0 +1,52 @@
+#!name=百度网盘去广告 v3
+#!desc=v3 脚本版（基于 2026-12-25 真机抓包，网盘 13.39.0 非会员）：用 jq 改写开屏配置 buy/ad/conf 的 splashMode 模式为 0，关闭 afd 广告框架的开屏/预加载开关，拦截 buy/ad、membership/advertise/dsp 等广告接口及云犀 CPC 广告域名。需配合 HTTPDNS 拦截器、广告平台拦截器（排在它们下面），开启 MitM 并信任证书。装后务必清网盘缓存或重装 App，清掉已预加载的开屏素材。
+#!icon=https://android-artworks.25pp.com/fs08/2018/12/19/10/110_0b7bbd66471186eac6a98c00f24ff70a_con.png
+#!author=Marlowe
+#!date=2026-12-25
+
+[Rule]
+# 百度广告 / 百青藤域名（不含网盘核心域名 pan.baidu.com / baidupcs.com）
+DOMAIN,mobads.baidu.com,REJECT
+DOMAIN,mobads-logs.baidu.com,REJECT
+DOMAIN,cpro.baidu.com,REJECT
+DOMAIN,pos.baidu.com,REJECT
+DOMAIN,afd.baidu.com,REJECT
+DOMAIN,als.baidu.com,REJECT
+DOMAIN,duclick.baidu.com,REJECT
+DOMAIN,nsclick.baidu.com,REJECT
+DOMAIN,union.baidu.com,REJECT
+DOMAIN,wangmeng.baidu.com,REJECT
+DOMAIN,eclick.baidu.com,REJECT
+# 云犀 CPC 广告服务（抓包确认网盘启动时请求）
+DOMAIN-SUFFIX,yunxish.com,REJECT
+DOMAIN-SUFFIX,iggrowth.cn,REJECT
+# 穿山甲开屏 SDK
+DOMAIN-SUFFIX,pangolin-sdk-toutiao.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao1.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com,REJECT
+DOMAIN-SUFFIX,pglstatp-toutiao.com,REJECT
+# 腾讯优量汇开屏 SDK（只拦广告子域，不拦 qq.com 整体）
+DOMAIN,mi.gdt.qq.com,REJECT
+DOMAIN,v2mi.gdt.qq.com,REJECT
+DOMAIN,win.gdt.qq.com,REJECT
+DOMAIN,sdk.e.qq.com,REJECT
+
+[Rewrite]
+# 开屏模式配置：把 splashMode 模式/价格全部置 0，让 App 不进入开屏瀑布流
+^https?:\/\/pan\.baidu\.com\/buy\/ad\/conf response-body-json-jq '.data.mode=0|.data.mode_v2=0|.data.tag=0|.data.tag_v2=0|.data.ecpm=0|.data.ecpm_v2=0|.data.ecpm_v2_original=0'
+# 百度广告框架配置：关闭全部 nad 开屏/预加载开关
+^https?:\/\/afdconf\.baidu\.com\/afd\/platform response-body-json-jq '.data.global=(.data.global|with_entries(.value="0"))'
+# 首页头部广告、开屏数据上报、DSP 广告上报
+^https?:\/\/pan\.baidu\.com\/buy\/ad\/(get|analytics) - reject-dict
+^https?:\/\/pan\.baidu\.com\/rest\/2\.0\/membership\/advertise\/dsp - reject-dict
+# 活动入口 / 弹窗推广
+^https?:\/\/pan\.baidu\.com\/act\/api\/activityentry - reject-dict
+# 福利、频道推广列表
+^https?:\/\/pan\.baidu\.com\/act\/v\d+\/(bchannel|welfare)\/list - reject-dict
+# 网盘广告接口 ad / adx / adv
+^https?:\/\/pan\.baidu\.com\/rest\/\d+\.\d+\/pcs\/ad(x|v)?(\?|$) - reject-dict
+# 广告素材资源
+^https?:\/\/issuecdn\.baidupcs\.com\/issue\/netdisk\/guanggao - reject-200
+
+[MitM]
+hostname = pan.baidu.com, issuecdn.baidupcs.com, afdconf.baidu.com

@@ -1,0 +1,24 @@
+#!name=笔趣阁去广告 v6 精准版（bqg多域名）
+#!desc=v6 按 2026-12-30 抓包精准定位：章节页横幅广告脚本走 p6cjje4bpy.com（伪装成 .json/.docx/.txt 的混淆脚本，内含 ad_url/material），广告图片走 majso0.apkcnsk.com/honeybadger/*.gif。v6 只在网络层拒绝这两个广告域名及同类路径特征，不改页面、不注入脚本、不需要 MitM，页面不会空白。配 uBlock 使用。广告域名若轮换导致横幅回来，再抓包补新域名。
+#!author=Marlowe
+#!date=2026-12-30
+
+[Rule]
+# 抓包实测广告脚本域名（wid=1784/1785 两个广告位）
+DOMAIN-SUFFIX,p6cjje4bpy.com,REJECT
+# 抓包实测广告图片域名
+DOMAIN-SUFFIX,apkcnsk.com,REJECT
+# 同类特征兜底：honeybadger 广告图路径、伪装扩展名的广告脚本路径
+URL-REGEX,^https?:\/\/[^\/]+\/honeybadger\/[^?]*\.gif,REJECT
+URL-REGEX,^https?:\/\/[^\/]+\/[0-9]{10,}\.[A-Za-z0-9]+\.[0-9]{3,}\.(json|docx|txt)(\?|$),REJECT
+# 本站广告路径与常见广告域名（保留 v5 的）
+URL-REGEX,^https?:\/\/([^\/]+\.)?bqg[0-9]+\.[a-z]+\/[^?]*\/(ad|ads|gg|guanggao|banner|popup|tuiguang)[^\/]*\.(js|gif|jpg|jpeg|png|webp),REJECT
+DOMAIN-SUFFIX,doubleclick.net,REJECT
+DOMAIN-SUFFIX,googlesyndication.com,REJECT
+DOMAIN-SUFFIX,googleadservices.com,REJECT
+DOMAIN,cpro.baidu.com,REJECT
+DOMAIN,pos.baidu.com,REJECT
+DOMAIN,union.baidu.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao.com,REJECT
+DOMAIN,mi.gdt.qq.com,REJECT
+DOMAIN,win.gdt.qq.com,REJECT
