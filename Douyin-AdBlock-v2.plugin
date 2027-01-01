@@ -1,0 +1,104 @@
+# ================================================================
+# Douyin-AdBlock-v2.plugin —— 抖音去广告 v2（含极速版，2027-01-01）
+# 来源：xiaoyinge/Loon-Douyin-AdBlock（抖音去广告.plugin，作者 xiaoyin）
+# 镜像：lxzj19910329-prog/loon-plugins（v1 于 2026-12-30 收录，规则未改、只换图标，保留原作者署名）
+# v2 改动（针对「时不时开屏第一条是信息流广告、抓包又抓不到」）：
+#   a) 堵 QUIC 绕过：抖音 API 域的 QUIC(UDP) 拒绝，逼它回落 TCP/TLS，MitM 脚本才看得到 feed 响应；
+#      只堵 snssdk/amemv/zijieapi 三个 API 域，不碰视频 CDN(douyinvod 等)，不影响播放带宽。
+#   b) 补 MitM 主机名：v1 只解密 *.amemv.com 和 aweme.snssdk.com 一个主机；feed 若走
+#      aweme-hl/lq.snssdk.com 或 api*-normal*.snssdk.com / *.zijieapi.com 集群，脚本根本看不到响应，
+#      这正是「时灵时不灵」最可能的漏口。v2 把这些 API 主机都纳入解密，Rewrite 匹配同步加 zijieapi。
+#   c) 常驻诊断日志：每次 feed 响应都在 Loon 日志留一行 [DYXJ] feed ...（主机/路径/长度/条数/删了几条/首条字段名，
+#      不记录内容和 ID）。广告再出现时不用守着抓包，看那一刻日志就能分清：没日志=请求绕过 MitM(QUIC/缓存)，
+#      drop=0=字段没识别(把 keys 发回即可补)，drop>=1 还显示=本地缓存/客户端插入(清缓存)。
+#   d) 广告判定补 pseudo/promote/label 类字段（带「广告」标签的条目）。
+# ================================================================
+#!name = 抖音去广告（含极速版）
+#!desc = v2：堵 QUIC 绕过+补全 API 集群 MitM 主机名+feed 常驻诊断日志。去除抖音/抖音极速版开屏与信息流广告、合集与短剧插播广告，递归过滤接口响应中的广告条目。
+#!author = xiaoyin
+#!icon = https://cdn.jsdelivr.net/gh/luestr/IconResource@main/App_icon/120px/TikTok.png
+#!tag = 去广告,抖音,极速版,短剧,合集
+#!loon_version = 3.2.4(787)
+# ------------------------------------------------------------
+# 说明：
+# 1. [Rule] 段拦截广告SDK/投放平台/广告API集群/素材CDN/埋点域名，无需 MitM 也生效。
+#    巨量广告 API 的真实域名带 region 后缀（ads5-normal-lf.zijieapi.com），必须按正则拦。
+# 2. [Rewrite] 段递归清扫接口响应：遍历整个 JSON（最多 10 层），任何数组里的广告条目都会被剔除，
+#    覆盖信息流 aweme_list、短剧/合集切集用的 series_aweme_list / episode_list / mix_aweme_list 等容器。
+#    判定兼容 is_ads 为 true 与 1，并对 ad_* / is_*_ad / *_ad 一类字段做通用识别。需要 MitM。
+# 3. [Map Local] 段对广告下发接口（/api/ad/、/aweme/v1/ad/、/series/ad/、zlink 广告域）
+#    返回 {}，App 视为本次无广告。需要 MitM。
+# 4. 抖音信息流与短剧广告素材和正常视频共用同一 CDN，无法按域名区分，只能靠接口响应过滤。
+# 5. 若抖音启用证书固定导致 MitM 后打不开，可只保留 [Rule] 段（域名拦截仍能拿到大部分收益）。
+# ------------------------------------------------------------
+
+[Rule]
+
+# ── v2 新增：堵 QUIC 绕过（只堵 API 域，不碰视频 CDN）──
+# MitM 只能解 TCP 上的 TLS；feed 若走 QUIC(UDP)，脚本看不到响应、广告原样进列表。
+# REJECT-NO-DROP 让它快速回落 TCP。副作用：抖音接口首连可能慢一点点，视频播放不受影响。
+AND,((DOMAIN-SUFFIX,snssdk.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,amemv.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,zijieapi.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+
+# ── 穿山甲 / Pangle 广告 SDK ──
+DOMAIN-SUFFIX,pangle.cn,REJECT
+DOMAIN-SUFFIX,pangle.io,REJECT
+DOMAIN-KEYWORD,pangolin,REJECT
+DOMAIN-KEYWORD,pglstatp-toutiao,REJECT
+
+# ── 巨量引擎（字节广告投放平台）──
+DOMAIN-SUFFIX,oceanengine.com,REJECT
+DOMAIN-SUFFIX,oceanengine.cn,REJECT
+
+# ── 广告投放 / 购物广告 / 试玩广告 ──
+DOMAIN-SUFFIX,ad.toutiao.com,REJECT
+DOMAIN-SUFFIX,adshare.toutiao.com,REJECT
+DOMAIN-SUFFIX,shoppingads.cn,REJECT
+DOMAIN-KEYWORD,panplayable-toutiao,REJECT
+
+# ── 巨量广告 API 集群 ──
+# ttnet 配置里 ad.zijieapi.com / ads5-normal.zijieapi.com 会按 IDC 改写成
+# ads5-normal-lf.zijieapi.com 这类带 region 后缀的真实域名，旧正则 ^.*ads.*-normal\.zijieapi\.com$
+# 因多出 -lf/-hl/-lq 后缀匹配不到，短剧切集的中插广告请求会走到这里。
+DOMAIN,ad.zijieapi.com,REJECT
+DOMAIN-REGEX,^ads\d+-normal(-[a-z0-9]+)?\.zijieapi\.com$,REJECT
+
+# ── 广告素材 CDN（p3-ad / p6-ad / p3-ad-sign 等）──
+DOMAIN-REGEX,^p\d+-ad(-sign)?\.byteimg\.com$,REJECT
+
+# ── 埋点 / 日志上报（对去广告帮助很小，介意可注释掉）──
+DOMAIN,extlog.snssdk.com,REJECT
+DOMAIN,mcs.snssdk.com,REJECT
+DOMAIN,sdfp.snssdk.com,REJECT
+DOMAIN-SUFFIX,bds.snssdk.com,REJECT
+DOMAIN-SUFFIX,ctobsnssdk.com,REJECT
+DOMAIN-SUFFIX,volceapplog.com,REJECT
+
+[Rewrite]
+
+# ── 信息流 / 合集 / 短剧广告条目过滤（递归清扫 + 诊断日志）──
+# 匹配抖音主 API 域（*.amemv.com / *.snssdk.com / *.douyin.com / *.iesdouyin.com）下的
+# aweme / api / series / episode / mix / collection / feed / ad 路径；zlink 广告域由 [Map Local] 处理。
+# 脚本内部跳过 play / playwm / media / obj / stream 等二进制路径，非 JSON 响应原样放行。
+# 命中广告条目时往 Loon 日志写 [DYXJ] drop ...；短剧/合集接口无广告时写 [DYXJ] keys ...
+# 输出列表首条的字段名，用于适配新字段。调试完把脚本开头的 DBG 改成 false 即可静音。
+^https?://([\w-]+\.)*(amemv|snssdk|douyin|iesdouyin|zijieapi)\.com/(aweme|api|series|episode|mix|collection|feed|ad)/ script-response-body javascript=const DBG=true;const u=String(($request&&$request.url)||'');const host=(u.match(/^https?:\/\/([^\/]+)/)||[])[1]||'?';const isFeed=u.indexOf('/feed')>=0;if(u.indexOf('/play/')>=0||u.indexOf('playwm')>=0||u.indexOf('/media/')>=0||u.indexOf('/obj/')>=0||u.indexOf('/stream/')>=0){$done({});return;}const qi=u.indexOf('?');const p=qi>=0?u.slice(0,qi):u;const raw=$response&&$response.body;if(typeof raw!=='string'||!raw){if(isFeed)console.log('[DYXJ] feed empty-body '+host);$done({});return;}let s=-1;for(let i=0;i<raw.length;i++){const c=raw.charAt(i);if(c===' '||c==='\n'||c==='\r'||c==='\t'){continue;}s=i;break;}if(s<0||(raw.charAt(s)!=='{'&&raw.charAt(s)!=='[')){if(isFeed)console.log('[DYXJ] feed non-json '+host+' len='+raw.length);$done({});return;}let d;try{d=JSON.parse(raw);}catch(e){if(isFeed)console.log('[DYXJ] feed parse-fail '+host+' len='+raw.length);$done({});return;}const V=x=>x!==undefined&&x!==null&&x!==false&&x!==0&&x!==''&&x!=='0'&&x!=='false';const K=/^(?:ad|ads)$|(?:^|_)ads?(?:_|$)/i;const KC=/(?:^|[^a-z])ads?(?:[^a-z]|$)/i;const isEmpty=x=>Array.isArray(x)?x.length===0:(x&&typeof x==='object'?Object.keys(x).length===0:false);const on=x=>V(x)&&!isEmpty(x);const isAd=x=>{if(!x||typeof x!=='object'||Array.isArray(x))return false;if(on(x.is_ads)||on(x.is_ad)||on(x.has_ad)||on(x.is_advertisement)||on(x.is_pseudo_ads)||on(x.is_pseudo_ad))return true;if(on(x.ad_info)||on(x.raw_ad_data)||on(x.ad_candidates)||on(x.ad_aweme_source)||on(x.ad_data)||on(x.ad_extra))return true;if(on(x.commerce_top_labels)||on(x.simple_promotions)||on(x.promotions))return true;for(const k in x){if((K.test(k)||KC.test(k))&&on(x[k]))return true;if(/label|promote/i.test(k)&&x[k]&&JSON.stringify(x[k]).indexOf('\u5e7f\u544a')>=0)return true;}if(x.aweme&&typeof x.aweme==='object'&&isAd(x.aweme))return true;if(x.item&&typeof x.item==='object'&&isAd(x.item))return true;return false;};let n=0,fk='';const seen=new WeakSet();const sweep=(o,dep)=>{if(dep>10||!o||typeof o!=='object')return;if(seen.has(o))return;seen.add(o);if(Array.isArray(o)){for(let i=o.length-1;i>=0;i--){const v=o[i];if(v&&typeof v==='object'&&!Array.isArray(v)&&isAd(v)){if(!fk)fk=Object.keys(v).slice(0,50).join(',');o.splice(i,1);n++;}else{sweep(v,dep+1);}}return;}for(const k in o){sweep(o[k],dep+1);}};sweep(d,0);if(n>0){console.log('[DYXJ] drop '+n+' ad item(s) @ '+host+p.replace(/^https?:\/\/[^\/]+/,'')+' keys='+fk);$done({body:JSON.stringify(d)});return;}if(DBG&&isFeed&&n===0){const L=Array.isArray(d.aweme_list)?d.aweme_list:((d.data&&Array.isArray(d.data.aweme_list))?d.data.aweme_list:null);const f=L&&L.length&&L[0]&&typeof L[0]==='object'?Object.keys(L[0]).slice(0,40).join(','):'';console.log('[DYXJ] feed ok drop=0 '+host+p.replace(/^https?:\/\/[^\/]+/,'')+' len='+raw.length+' list='+(L?L.length:-1)+' keys='+f);}if(DBG&&(p.indexOf('/series/')>=0||p.indexOf('/episode/')>=0||p.indexOf('/mix/')>=0)){const info=[];const probe=(o,dep)=>{if(dep>8||info.length>=4||!o||typeof o!=='object')return;if(Array.isArray(o)){let f=null,c=0;for(const e of o){if(e&&typeof e==='object'&&!Array.isArray(e)){c++;if(!f)f=e;}}if(c){info.push('['+o.length+']{'+Object.keys(f).slice(0,50).join(',')+'}');probe(f,dep+1);}for(const e of o){if(Array.isArray(e))probe(e,dep+1);}return;}for(const k in o){probe(o[k],dep+1);}};probe(d,0);console.log('[DYXJ] keys '+p+' :: '+info.join(' | ').slice(0,800));}$done({});
+
+[Map Local]
+
+# ── 广告下发接口 → 返回空 JSON ──
+# 抖音拉广告走 /api/ad/、/aweme/v1/ad/，短剧插播走 /series/ad/；返回 {} 后 App 拿到
+# 「这次没有广告」，整条广告视频不会下载、不会解码。用合法空响应而非 REJECT，
+# 避免 App 当作网络错误重试。
+^https://([\w-]+\.)*(amemv|snssdk|douyin|zijieapi)\.com/(api|aweme/v1|series)/ad/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https://zlink\.ugsdk\.cn/ad/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+
+[MITM]
+
+# 只解密承载广告与信息流接口的域，不碰视频 CDN、直播、支付相关域。
+# v2 补全 API 集群主机（aweme-hl/lq、api*-normal* 的 snssdk/zijieapi 两种后缀），
+# v1 只写 aweme.snssdk.com 一个主机，feed 切到集群主机时脚本看不到响应、广告漏进列表。
+# 仍不扩大到整个 *.snssdk.com / *.douyin.com，避免把登录、支付等无关域一起解密。
+# 若装上后抖音打不开/一直转圈，先关本插件确认，再反馈——多半是某个新主机触发证书固定，届时收窄名单。
+hostname = %APPEND% *.amemv.com, aweme*.snssdk.com, api*-normal*.snssdk.com, api*-normal*.zijieapi.com, api.douyin.com, www.douyin.com, *.iesdouyin.com, zlink.ugsdk.cn
