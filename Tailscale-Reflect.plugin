@@ -1,0 +1,11 @@
+#!name=Tailscale反射回环
+#!desc=10.7.0.1 经 Tailscale 到 VMRack 反射回本机，免切 LocalDevVPN
+#!author=Marlowe
+#!loon_version=3.5.3(1007)
+
+[General]
+ipv6-vif = off
+include-tun = 10.7.0.1/32
+
+[Rule]
+IP-CIDR,10.7.0.1/32,Tailscale反射,no-resolve
